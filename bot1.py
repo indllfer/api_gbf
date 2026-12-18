@@ -231,6 +231,12 @@ async def set_year_min(message: Message, state: FSMContext):
 
 
 # --- максимальный год ---
+async def to_runtime(message: Message, state: FSMContext):
+    await state.set_state(Form.runtime_max)
+    await message.answer(
+        "Максимальная продолжительность в минутах? Например 120.",
+        reply_markup=skip_kb(),
+    )
 
 @dp.callback_query(Form.year_max, F.data == "skip")
 async def skip_year_max(callback: CallbackQuery, state: FSMContext):
