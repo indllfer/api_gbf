@@ -7,8 +7,6 @@
 import os
 import sys
 import types
-
-os.environ["BOT_TOKEN"] = "123456:TEST_TOKEN"  # фальшивый токен, чтобы бот создался
 from bot1 import mood_title, result_kb, skip_kb
 #1. result_kb: кнопки под фильмом
 
@@ -52,10 +50,8 @@ def test_skip_kb_negative():
 
 def test_mood_title_normal():
     """Строка остаётся строкой."""
-    assert mood_title("Весёлое") == "Весёлое"
+    assert mood_title(1) == 'ТЕПЛО И РОМАНТИКА'
 
 
 def test_mood_title_negative():
-    """Не строка (число или None) не ломает функцию, получается текст."""
-    assert mood_title(5) == "5"
-    assert mood_title(None) == "None"
+    assert mood_title(5) == "ФАНТАСТИКА И НОВЫЕ МИРЫ"
