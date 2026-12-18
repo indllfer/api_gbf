@@ -3,14 +3,14 @@
 Запуск:  python -m pytest -v
 """
 
-# ---------- ПОДГОТОВКА (не трогать, тут нет тестов) ----------
+#ПОДГОТОВКА
 import os
 import sys
 import types
 
 os.environ["BOT_TOKEN"] = "123456:TEST_TOKEN"  # фальшивый токен, чтобы бот создался
 from bot1 import mood_title, result_kb, skip_kb
-# ---------- 1. result_kb: кнопки под фильмом ----------
+#1. result_kb: кнопки под фильмом
 
 def test_result_kb_normal():
     """Есть следующий фильм, значит кнопок 2."""
@@ -29,7 +29,7 @@ def test_result_kb_negative():
     assert kb.inline_keyboard[0][0].text == "Новый подбор"
 
 
-# ---------- 2. skip_kb: кнопка «Пропустить» ----------
+#2. skip_kb: кнопка «Пропустить»
 
 def test_skip_kb_normal():
     """Есть кнопка «Пропустить» с меткой skip."""
@@ -48,7 +48,7 @@ def test_skip_kb_negative():
     assert kb.inline_keyboard[0][0].callback_data != "next"
 
 
-# ---------- 3. mood_title: название настроения ----------
+# 3. mood_title: название настроения
 
 def test_mood_title_normal():
     """Строка остаётся строкой."""
