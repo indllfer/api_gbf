@@ -1,78 +1,61 @@
+"""
+Функции: result_kb, skip_kb, mood_title.
+Запуск:  python -m pytest -v
+"""
+
+# ---------- ПОДГОТОВКА (не трогать, тут нет тестов) ----------
 import os
 import sys
 import types
 
-import pytest
-
-os.environ["BOT_TOKEN"] = "123456:TEST_TOKEN"
-
-try:
-    import gbf_tmdb  # noqa: F401
-except ImportError:
-    stub = types.ModuleType("gbf_tmdb")
-    stub.get_best = lambda *args, **kwargs: []
-    stub.mood_list = []
-    sys.modules["gbf_tmdb"] = stub
-
-import bot1
-from bot1 import mood_kb, result_kb, sort_kb
-
-def texts(markup):
-    return [[b.text for b in row] for row in markup.inline_keyboard]
-
-
-def datas(markup):
-    return [[b.callback_data for b in row] for row in markup.inline_keyboard]
-
-
-# ------------------------- 1. result_kb --------------------------
+os.environ["BOT_TOKEN"] = "123456:TEST_TOKEN"  # фальшивый токен, чтобы бот создался
+from bot1 import mood_title, result_kb, skip_kb
+# ---------- 1. result_kb: кнопки под фильмом ----------
 
 def test_result_kb_normal():
+    """Есть следующий фильм, значит кнопок 2."""
     kb = result_kb(True)
 
-    assert texts(kb) == [["Другой фильм", "Новый подбор"]]
-    assert datas(kb) == [["next", "restart"]]
+    assert len(kb.inline_keyboard[0]) == 2
+    assert kb.inline_keyboard[0][0].text == "Другой фильм"
+    assert kb.inline_keyboard[0][1].text == "Новый подбор"
 
 
 def test_result_kb_negative():
-    """Фильмы закончились: остаётся только «Новый подбор»."""
+    """Фильмов больше нет, значит кнопка только 1."""
     kb = result_kb(False)
 
-    assert texts(kb) == [["Новый подбор"]]
-    assert "next" not in datas(kb)[0]
+    assert len(kb.inline_keyboard[0]) == 1
+    assert kb.inline_keyboard[0][0].text == "Новый подбор"
 
 
-# -------------------------- 2. sort_kb ---------------------------
+# ---------- 2. skip_kb: кнопка «Пропустить» ----------
 
-def test_sort_kb_normal(monkeypatch):
-    monkeypatch.setattr(bot1, "SORT_TYPES", {0: "По оценке", 5: "По году"})
+def test_skip_kb_normal():
+    """Есть кнопка «Пропустить» с меткой skip."""
+    kb = skip_kb()
 
-    kb = sort_kb()
-
-    assert texts(kb) == [["По оценке"], ["По году"]]
-    assert datas(kb) == [["sort:0"], ["sort:5"]]
-
-
-def test_sort_kb_negative(monkeypatch):
-    monkeypatch.setattr(bot1, "SORT_TYPES", {})
-
-    assert sort_kb().inline_keyboard == []
+    assert kb.inline_keyboard[0][0].text == "Пропустить"
+    assert kb.inline_keyboard[0][0].callback_data == "skip"
 
 
-# -------------------------- 3. mood_kb ---------------------------
+def test_skip_kb_negative():
+    """Лишних кнопок нет: одна кнопка и один ряд, и это не «Другой фильм»."""
+    kb = skip_kb()
 
-def test_mood_kb_normal(monkeypatch):
-    monkeypatch.setattr(bot1, "mood_list", ["Весёлое", "Грустное", "Спокойное"])
-
-    kb = mood_kb()
-
-    assert texts(kb) == [["Весёлое", "Грустное"], ["Спокойное"]]
-    assert datas(kb) == [["mood:0", "mood:1"], ["mood:2"]]
+    assert len(kb.inline_keyboard) == 1
+    assert len(kb.inline_keyboard[0]) == 1
+    assert kb.inline_keyboard[0][0].callback_data != "next"
 
 
-def test_mood_kb_negative(monkeypatch):
-    monkeypatch.setattr(bot1, "mood_list", [])
+# ---------- 3. mood_title: название настроения ----------
 
-    assert mood_kb().inline_keyboard == []
+def test_mood_title_normal():
+    """Строка остаётся строкой."""
+    assert mood_title("Весёлое") == "Весёлое"
 
-#python -m pytest -v
+
+def test_mood_title_negative():
+    """Не строка (число или None) не ломает функцию, получается текст."""
+    assert mood_title(5) == "5"
+    assert mood_title(None) == "None"
