@@ -48,14 +48,24 @@ class Form(StatesGroup):
 # ---------- клавиатуры ----------
 
 def mood_title(mood) -> str:
-    """Название настроения. Если элемент mood_list не строка, подправь тут."""
-    return str(mood)
+    mood_names = ["ПОСМЕЯТЬСЯ И РАССЛАБИТЬСЯ",
+                  "ТЕПЛО И РОМАНТИКА",
+                  "ПРИКЛЮЧЕНИЯ И ОТКРЫТИЯ",
+                  "ЭКШН И АДРЕНАЛИН",
+                  "ЗАГАДКИ И РАССЛЕДОВАНИЯ",
+                  "ФАНТАСТИКА И НОВЫЕ МИРЫ",
+                  "АМБИЦИИ И БОЛЬШИЕ СТАВКИ",
+                  "СТРАННОСТИ И НЕОБЫЧНОЕ",
+                  "ЖИЗНЕННЫЕ ИСТОРИИ И ВДОХНОВЕНИЕ",
+                  "ТЕМНАЯ СТОРОНА ЧЕЛОВЕКА"
+                  ]
+    return mood_names[mood]
 
 
 def mood_kb() -> InlineKeyboardMarkup:
     rows, row = [], []
     for i, mood in enumerate(mood_list):
-        row.append(InlineKeyboardButton(text=mood_title(mood), callback_data=f"mood:{i}"))
+        row.append(InlineKeyboardButton(text=mood_title(i), callback_data=f"mood:{i}"))
         if len(row) == 2:
             rows.append(row)
             row = []
