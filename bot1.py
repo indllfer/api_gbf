@@ -17,7 +17,7 @@ from gbf_tmdb import get_best, mood_list
 from gfi_tmdb import get_info, get_poster
 
 
-TOKEN = os.getenv("BOT_TOKEN", '')
+TOKEN = os.getenv("BOT_TOKEN", '5408075277:AAFkDxpqgX1ydfecvLODm9YeN-pfS-L16b4')
 
 SORT_TYPES = {
     0: "По оценке",
@@ -28,8 +28,21 @@ SORT_TYPES = {
 CAPTION_LIMIT = 1024
 TEXT_LIMIT = 4096
 
-bot = Bot(token=TOKEN)
 dp = Dispatcher()
+
+
+class BotError(Exception):
+    """Ошибка, текст которой можно показать пользователю."""
+
+
+def read_number(text: str, minimum: int, maximum: int, error: str) -> int:
+    """Проверяет, что введено целое число в заданном диапазоне."""
+    if not text.isdecimal():
+        raise BotError(error)
+    number = int(text)
+    if not minimum <= number <= maximum:
+        raise BotError(error)
+    return number
 
 
 class Form(StatesGroup):
@@ -165,14 +178,16 @@ async def send_film(message: Message, state: FSMContext):
     films = data.get("films", [])
     idx = data.get("idx", 0)
 
-    if idx >= len(films):
+    try:
+        film = films[idx]
+    except IndexError:
         await message.answer(
             "Фильмы закончились. Можно начать новый подбор.",
             reply_markup=result_kb(False),
         )
         return
 
-    film_id = films[idx][0]
+    film_id = film[0]
     await state.update_data(idx=idx + 1)
     has_next = idx + 1 < len(films)
 
@@ -226,14 +241,15 @@ async def find_films(message: Message, state: FSMContext):
             year_max=data.get("year_max"),
             runtime_max=data.get("runtime_max"),
         )
+        if not films:
+            raise BotError("Ничего не нашлось. Попробуй смягчить критерии: /start")
+    except BotError as error:
+        await message.answer(str(error))
+        await state.clear()
+        return
     except Exception:
         logging.exception("Ошибка get_best")
         await message.answer("Ошибка при подборе фильмов. Попробуй ещё раз: /start")
-        await state.clear()
-        return
-
-    if not films:
-        await message.answer("Ничего не нашлось. Попробуй смягчить критерии: /start")
         await state.clear()
         return
 
@@ -287,7 +303,13 @@ async def pick_mood(callback: CallbackQuery, state: FSMContext):
     Returns:
         None
     """
-    index = int(callback.data.split(":")[1])
+    try:
+        index = read_number(
+            callback.data.partition(":")[2], 0, len(mood_list) - 1, "Выбери настроение ещё раз."
+        )
+    except BotError as error:
+        await callback.answer(str(error))
+        return
     await state.update_data(mood_index=index)
     await state.set_state(Form.sort)
     await callback.answer()
@@ -305,7 +327,14 @@ async def pick_sort(callback: CallbackQuery, state: FSMContext):
     Returns:
         None
     """
-    await state.update_data(sort_type=int(callback.data.split(":")[1]))
+    try:
+        index = read_number(
+            callback.data.partition(":")[2], 0, len(SORT_TYPES) - 1, "Выбери способ сортировки ещё раз."
+        )
+    except BotError as error:
+        await callback.answer(str(error))
+        return
+    await state.update_data(sort_type=index)
     await state.set_state(Form.year_min)
     await callback.answer()
     await callback.message.answer(
@@ -348,10 +377,12 @@ async def set_year_min(message: Message, state: FSMContext):
     Returns:
         None
     """
-    if not message.text.isdigit() or not 1880 <= int(message.text) <= 2100:
-        await message.answer("Нужен год числом, например 1990.", reply_markup=skip_kb())
+    try:
+        year_min = read_number(message.text, 1880, 2100, "Введи год от 1880 до 2100.")
+    except BotError as error:
+        await message.answer(str(error), reply_markup=skip_kb())
         return
-    await state.update_data(year_min=int(message.text))
+    await state.update_data(year_min=year_min)
     await state.set_state(Form.year_max)
     await message.answer(
         "Максимальный год выпуска? Например 2024.", reply_markup=skip_kb()
@@ -405,23 +436,15 @@ async def set_year_max(message: Message, state: FSMContext):
     Returns:
         None
     """
-    if not message.text.isdigit() or not 1880 <= int(message.text) <= 2100:
-        await message.answer("Нужен год числом, например 2024.", reply_markup=skip_kb())
-        return
-    year_max = int(message.text)
     data = await state.get_data()
-    if data.get("year_min") and year_max < data["year_min"]:
-        await message.answer(
-            f"Максимальный год не может быть меньше минимального ({data['year_min']}).",
-            reply_markup=skip_kb(),
-        )
+    minimum = data.get("year_min") or 1880
+    try:
+        year_max = read_number(message.text, minimum, 2100, f"Введи год от {minimum} до 2100.")
+    except BotError as error:
+        await message.answer(str(error), reply_markup=skip_kb())
         return
     await state.update_data(year_max=year_max)
-    await state.set_state(Form.runtime_max)
-    await message.answer(
-        "Максимальная продолжительность в минутах? Например 120.",
-        reply_markup=skip_kb(),
-    )
+    await to_runtime(message, state)
 
 # --- продолжительность ---
 @dp.callback_query(Form.runtime_max, F.data == "skip")
@@ -454,12 +477,12 @@ async def set_runtime(message: Message, state: FSMContext):
     Returns:
         None
     """
-    if not message.text.isdigit() or not 30 <= int(message.text) <= 600:
-        await message.answer(
-            "Нужно число минут от 30 до 600, например 120.", reply_markup=skip_kb()
-        )
+    try:
+        minutes = read_number(message.text, 30, 600, "Введи число минут от 30 до 600.")
+    except BotError as error:
+        await message.answer(str(error), reply_markup=skip_kb())
         return
-    await state.update_data(runtime_max=int(message.text))
+    await state.update_data(runtime_max=minutes)
     await find_films(message, state)
 
 
@@ -486,9 +509,12 @@ async def main():
         None: функция завершается после остановки бота.
     """
     logging.basicConfig(level=logging.INFO)
-    await dp.start_polling(bot)
+    try:
+        bot = Bot(token=TOKEN)
+        await dp.start_polling(bot)
+    except Exception:
+        logging.exception("Ошибка запуска или работы бота")
 
 
 if __name__ == "__main__":
     asyncio.run(main())
-
