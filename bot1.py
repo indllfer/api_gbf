@@ -17,7 +17,7 @@ from gbf_tmdb import get_best, mood_list
 from gfi_tmdb import get_info, get_poster
 
 
-TOKEN = os.getenv("BOT_TOKEN", '5408075277:AAFkDxpqgX1ydfecvLODm9YeN-pfS-L16b4')
+TOKEN = os.getenv("BOT_TOKEN", '')
 
 SORT_TYPES = {
     0: "По оценке",
