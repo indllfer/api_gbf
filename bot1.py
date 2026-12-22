@@ -13,41 +13,53 @@ from aiogram.types import (
     Message,
 )
 
-# ВАЖНО: в задании у библиотек разные имена (gbf_tmdb и gfi_tmdb).
-# Проверь, как они называются на самом деле, и поправь импорты.
 from gbf_tmdb import get_best, mood_list
 from gfi_tmdb import get_info, get_poster
 
 
-TOKEN = os.getenv("BOT_TOKEN", '')
+TOKEN = os.getenv("BOT_TOKEN", '5408075277:AAFkDxpqgX1ydfecvLODm9YeN-pfS-L16b4')
 
-
-# Типы сортировки: {sort_type: подпись на кнопке}.
-# Подставь реальные значения sort_type из документации get_best.
 SORT_TYPES = {
     0: "По оценке",
     1: "По популярности",
     2: "По году выпуска",
 }
 
-CAPTION_LIMIT = 1024  # лимит подписи к фото в Telegram
-TEXT_LIMIT = 4096     # лимит обычного сообщения
+CAPTION_LIMIT = 1024
+TEXT_LIMIT = 4096
 
 bot = Bot(token=TOKEN)
 dp = Dispatcher()
 
 
 class Form(StatesGroup):
+    """Хранит этапы диалога при подборе фильма.
+
+    Attributes:
+        mood (State): выбор настроения пользователя.
+        sort (State): выбор способа сортировки.
+        year_min (State): ввод минимального года выпуска.
+        year_max (State): ввод максимального года выпуска.
+        runtime_max (State): ввод максимальной продолжительности фильма.
+    """
     mood = State()
     sort = State()
     year_min = State()
     year_max = State()
     runtime_max = State()
 
-
-# ---------- клавиатуры ----------
-
 def mood_title(mood) -> str:
+    """Возвращает название настроения по его индексу.
+
+    Args:
+        mood (int): индекс настроения в списке названий.
+
+    Returns:
+        str: название выбранного настроения.
+
+    Raises:
+        IndexError: индекс выходит за границы списка.
+    """
     mood_names = ["ПОСМЕЯТЬСЯ И РАССЛАБИТЬСЯ",
                   "ТЕПЛО И РОМАНТИКА",
                   "ПРИКЛЮЧЕНИЯ И ОТКРЫТИЯ",
@@ -63,6 +75,12 @@ def mood_title(mood) -> str:
 
 
 def mood_kb() -> InlineKeyboardMarkup:
+    """Создаёт клавиатуру выбора настроения.
+
+    Returns:
+        InlineKeyboardMarkup: клавиатура с двумя кнопками в ряду,
+            кроме последнего ряда, если кнопок нечётное количество.
+    """
     rows, row = [], []
     for i, mood in enumerate(mood_list):
         row.append(InlineKeyboardButton(text=mood_title(i), callback_data=f"mood:{i}"))
@@ -75,6 +93,11 @@ def mood_kb() -> InlineKeyboardMarkup:
 
 
 def sort_kb() -> InlineKeyboardMarkup:
+    """Создаёт клавиатуру выбора способа сортировки.
+
+    Returns:
+        InlineKeyboardMarkup: клавиатура с доступными способами сортировки.
+    """
     return InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text=title, callback_data=f"sort:{key}")]
         for key, title in SORT_TYPES.items()
@@ -82,12 +105,26 @@ def sort_kb() -> InlineKeyboardMarkup:
 
 
 def skip_kb() -> InlineKeyboardMarkup:
+    """Создаёт клавиатуру для пропуска необязательного вопроса.
+
+    Returns:
+        InlineKeyboardMarkup: клавиатура с кнопкой «Пропустить».
+    """
     return InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text="Пропустить", callback_data="skip")]
     ])
 
 
 def result_kb(has_next: bool) -> InlineKeyboardMarkup:
+    """Создаёт клавиатуру управления рекомендациями.
+
+    Args:
+        has_next (bool): доступен ли следующий фильм в списке.
+
+    Returns:
+        InlineKeyboardMarkup: клавиатура с кнопкой нового подбора
+            и кнопкой следующего фильма, если он доступен.
+    """
     row = []
     if has_next:
         row.append(InlineKeyboardButton(text="Другой фильм", callback_data="next"))
@@ -96,12 +133,34 @@ def result_kb(has_next: bool) -> InlineKeyboardMarkup:
 
 
 async def ask_mood(message: Message, state: FSMContext):
+    """Очищает предыдущий подбор и предлагает выбрать настроение.
+
+    Args:
+        message (Message): сообщение Telegram, используемое для ответа.
+        state (FSMContext): состояние пользователя для начала нового подбора.
+
+    Returns:
+        None
+    """
     await state.clear()
     await state.set_state(Form.mood)
     await message.answer("Какое у тебя настроение?", reply_markup=mood_kb())
 
 
 async def send_film(message: Message, state: FSMContext):
+    """Отправляет очередной фильм из списка рекомендаций.
+
+    Увеличивает индекс фильма, загружает его постер и описание.
+    При отсутствии постера отправляет текст, а при ошибке загрузки
+    или завершении списка сообщает об этом пользователю.
+
+    Args:
+        message (Message): сообщение Telegram, используемое для ответа.
+        state (FSMContext): состояние со списком фильмов и текущим индексом.
+
+    Returns:
+        None
+    """
     data = await state.get_data()
     films = data.get("films", [])
     idx = data.get("idx", 0)
@@ -144,6 +203,18 @@ async def send_film(message: Message, state: FSMContext):
 
 
 async def find_films(message: Message, state: FSMContext):
+    """Подбирает фильмы по сохранённым критериям.
+
+    Сохраняет найденные фильмы и отправляет первый результат.
+    При ошибке поиска или отсутствии результатов очищает состояние.
+
+    Args:
+        message (Message): сообщение Telegram, используемое для ответа.
+        state (FSMContext): состояние с настроением, сортировкой и фильтрами.
+
+    Returns:
+        None
+    """
     data = await state.get_data()
     await message.answer("Подбираю фильмы, это может занять немного времени...")
     try:
@@ -174,6 +245,15 @@ async def find_films(message: Message, state: FSMContext):
 
 @dp.message(Command("start"))
 async def cmd_start(message: Message, state: FSMContext):
+    """Приветствует пользователя и запускает новый подбор фильмов.
+
+    Args:
+        message (Message): сообщение Telegram, используемое для ответа.
+        state (FSMContext): состояние пользователя для начала диалога.
+
+    Returns:
+        None
+    """
     await message.answer(
         "Привет! Я помогу выбрать фильм. Отвечу на несколько вопросов, "
         "и я предложу подходящие варианты."
@@ -183,12 +263,30 @@ async def cmd_start(message: Message, state: FSMContext):
 
 @dp.callback_query(F.data == "restart")
 async def restart(callback: CallbackQuery, state: FSMContext):
+    """Обрабатывает нажатие кнопки нового подбора.
+
+    Args:
+        callback (CallbackQuery): событие нажатия inline-кнопки.
+        state (FSMContext): состояние пользователя, которое будет очищено.
+
+    Returns:
+        None
+    """
     await callback.answer()
     await ask_mood(callback.message, state)
 
 
 @dp.callback_query(Form.mood, F.data.startswith("mood:"))
 async def pick_mood(callback: CallbackQuery, state: FSMContext):
+    """Сохраняет индекс настроения и предлагает выбрать сортировку.
+
+    Args:
+        callback (CallbackQuery): событие нажатия inline-кнопки.
+        state (FSMContext): состояние для сохранения настроения и перехода к сортировке.
+
+    Returns:
+        None
+    """
     index = int(callback.data.split(":")[1])
     await state.update_data(mood_index=index)
     await state.set_state(Form.sort)
@@ -198,6 +296,15 @@ async def pick_mood(callback: CallbackQuery, state: FSMContext):
 
 @dp.callback_query(Form.sort, F.data.startswith("sort:"))
 async def pick_sort(callback: CallbackQuery, state: FSMContext):
+    """Сохраняет способ сортировки и запрашивает минимальный год выпуска.
+
+    Args:
+        callback (CallbackQuery): событие нажатия inline-кнопки.
+        state (FSMContext): состояние для сохранения сортировки и перехода к вводу года.
+
+    Returns:
+        None
+    """
     await state.update_data(sort_type=int(callback.data.split(":")[1]))
     await state.set_state(Form.year_min)
     await callback.answer()
@@ -210,6 +317,15 @@ async def pick_sort(callback: CallbackQuery, state: FSMContext):
 # --- минимальный год ---
 @dp.callback_query(Form.year_min, F.data == "skip")
 async def skip_year_min(callback: CallbackQuery, state: FSMContext):
+    """Пропускает минимальный год и запрашивает максимальный.
+
+    Args:
+        callback (CallbackQuery): событие нажатия inline-кнопки.
+        state (FSMContext): состояние для сохранения отсутствующего ограничения.
+
+    Returns:
+        None
+    """
     await state.update_data(year_min=None)
     await state.set_state(Form.year_max)
     await callback.answer()
@@ -220,6 +336,18 @@ async def skip_year_min(callback: CallbackQuery, state: FSMContext):
 
 @dp.message(Form.year_min, F.text)
 async def set_year_min(message: Message, state: FSMContext):
+    """Проверяет и сохраняет минимальный год выпуска.
+
+    Допустимый диапазон составляет от 1880 до 2100 года.
+    При неверном вводе предлагает повторить попытку.
+
+    Args:
+        message (Message): сообщение Telegram, используемое для ответа.
+        state (FSMContext): состояние для сохранения минимального года.
+
+    Returns:
+        None
+    """
     if not message.text.isdigit() or not 1880 <= int(message.text) <= 2100:
         await message.answer("Нужен год числом, например 1990.", reply_markup=skip_kb())
         return
@@ -232,6 +360,15 @@ async def set_year_min(message: Message, state: FSMContext):
 
 # --- максимальный год ---
 async def to_runtime(message: Message, state: FSMContext):
+    """Переводит диалог к выбору максимальной продолжительности.
+
+    Args:
+        message (Message): сообщение Telegram, используемое для ответа.
+        state (FSMContext): состояние для перехода к вводу продолжительности.
+
+    Returns:
+        None
+    """
     await state.set_state(Form.runtime_max)
     await message.answer(
         "Максимальная продолжительность в минутах? Например 120.",
@@ -240,6 +377,15 @@ async def to_runtime(message: Message, state: FSMContext):
 
 @dp.callback_query(Form.year_max, F.data == "skip")
 async def skip_year_max(callback: CallbackQuery, state: FSMContext):
+    """Пропускает максимальный год и запрашивает продолжительность.
+
+    Args:
+        callback (CallbackQuery): событие нажатия inline-кнопки.
+        state (FSMContext): состояние для сохранения отсутствующего ограничения.
+
+    Returns:
+        None
+    """
     await state.update_data(year_max=None)
     await callback.answer()
     await to_runtime(callback.message, state)
@@ -247,6 +393,18 @@ async def skip_year_max(callback: CallbackQuery, state: FSMContext):
 
 @dp.message(Form.year_max, F.text)
 async def set_year_max(message: Message, state: FSMContext):
+    """Проверяет и сохраняет максимальный год выпуска.
+
+    Год должен быть в диапазоне от 1880 до 2100 и не меньше
+    ранее указанного минимального года.
+
+    Args:
+        message (Message): сообщение Telegram, используемое для ответа.
+        state (FSMContext): состояние для проверки и сохранения максимального года.
+
+    Returns:
+        None
+    """
     if not message.text.isdigit() or not 1880 <= int(message.text) <= 2100:
         await message.answer("Нужен год числом, например 2024.", reply_markup=skip_kb())
         return
@@ -268,6 +426,15 @@ async def set_year_max(message: Message, state: FSMContext):
 # --- продолжительность ---
 @dp.callback_query(Form.runtime_max, F.data == "skip")
 async def skip_runtime(callback: CallbackQuery, state: FSMContext):
+    """Пропускает ограничение продолжительности и запускает поиск.
+
+    Args:
+        callback (CallbackQuery): событие нажатия inline-кнопки.
+        state (FSMContext): состояние с критериями подбора фильмов.
+
+    Returns:
+        None
+    """
     await state.update_data(runtime_max=None)
     await callback.answer()
     await find_films(callback.message, state)
@@ -275,6 +442,18 @@ async def skip_runtime(callback: CallbackQuery, state: FSMContext):
 
 @dp.message(Form.runtime_max, F.text)
 async def set_runtime(message: Message, state: FSMContext):
+    """Проверяет продолжительность и запускает поиск фильмов.
+
+    Допустимое значение составляет от 30 до 600 минут.
+    При неверном вводе предлагает повторить попытку.
+
+    Args:
+        message (Message): сообщение Telegram, используемое для ответа.
+        state (FSMContext): состояние для сохранения максимальной продолжительности.
+
+    Returns:
+        None
+    """
     if not message.text.isdigit() or not 30 <= int(message.text) <= 600:
         await message.answer(
             "Нужно число минут от 30 до 600, например 120.", reply_markup=skip_kb()
@@ -287,14 +466,29 @@ async def set_runtime(message: Message, state: FSMContext):
 # --- следующий фильм ---
 @dp.callback_query(F.data == "next")
 async def next_film(callback: CallbackQuery, state: FSMContext):
+    """Обрабатывает нажатие кнопки следующего фильма.
+
+    Args:
+        callback (CallbackQuery): событие нажатия inline-кнопки.
+        state (FSMContext): состояние со списком фильмов и текущим индексом.
+
+    Returns:
+        None
+    """
     await callback.answer()
     await send_film(callback.message, state)
 
 
 async def main():
+    """Настраивает журналирование и запускает получение обновлений Telegram.
+
+    Returns:
+        None: функция завершается после остановки бота.
+    """
     logging.basicConfig(level=logging.INFO)
     await dp.start_polling(bot)
 
 
 if __name__ == "__main__":
     asyncio.run(main())
+
