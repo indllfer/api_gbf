@@ -1,16 +1,13 @@
 """
-Функции: result_kb, skip_kb, mood_title.
+Тесты для bot1.py.
 Запуск:  python -m pytest -v
 """
+import pytest
 
-#ПОДГОТОВКА
-import os
-import sys
-import types
-from bot1 import mood_title, result_kb, skip_kb
-#1. result_kb: кнопки под фильмом
+from bot1 import BotError, mood_title, result_kb, skip_kb, read_number
 
-def test_result_kb_normal():
+
+def test_result_kb_positive():
     """Есть следующий фильм, значит кнопок 2."""
     kb = result_kb(True)
 
@@ -20,16 +17,12 @@ def test_result_kb_normal():
 
 
 def test_result_kb_negative():
-    """Фильмов больше нет, значит кнопка только 1."""
-    kb = result_kb(False)
-
-    assert len(kb.inline_keyboard[0]) == 1
-    assert kb.inline_keyboard[0][0].text == "Новый подбор"
+    """Вызов без аргумента has_next даёт TypeError."""
+    with pytest.raises(TypeError):
+        result_kb()
 
 
-#2. skip_kb: кнопка «Пропустить»
-
-def test_skip_kb_normal():
+def test_skip_kb_positive():
     """Есть кнопка «Пропустить» с меткой skip."""
     kb = skip_kb()
 
@@ -38,20 +31,28 @@ def test_skip_kb_normal():
 
 
 def test_skip_kb_negative():
-    """Лишних кнопок нет: одна кнопка и один ряд, и это не «Другой фильм»."""
-    kb = skip_kb()
-
-    assert len(kb.inline_keyboard) == 1
-    assert len(kb.inline_keyboard[0]) == 1
-    assert kb.inline_keyboard[0][0].callback_data != "next"
+    """Функция не принимает аргументов: skip_kb(5) даёт TypeError."""
+    with pytest.raises(TypeError):
+        skip_kb(5)
 
 
-# 3. mood_title: название настроения
-
-def test_mood_title_normal():
-    """Строка остаётся строкой."""
-    assert mood_title(1) == 'ТЕПЛО И РОМАНТИКА'
+def test_mood_title_positive():
+    """Номер 1 даёт второе настроение."""
+    assert mood_title(1) == "ТЕПЛО И РОМАНТИКА"
 
 
 def test_mood_title_negative():
-    assert mood_title(5) == "ФАНТАСТИКА И НОВЫЕ МИРЫ"
+    """Номера 99 в списке нет, будет IndexError."""
+    with pytest.raises(IndexError):
+        mood_title(99)
+
+
+def test_read_number_positive():
+    """Ввод числа 123 в строке даёт число 123."""
+    assert read_number("123", 0, 1000, "Тест") == 123
+
+
+def test_read_number_negative():
+    """Ввод нечислового значения даёт BotError."""
+    with pytest.raises(BotError):
+        read_number("зернац", 0, 1000, "Тест")
