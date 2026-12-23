@@ -191,7 +191,7 @@ async def send_film(message: Message, state: FSMContext):
     await state.update_data(idx=idx + 1)
     has_next = idx + 1 < len(films)
 
-    # get_poster / get_info скорее всего блокирующие (сеть), запускаем в потоках
+
     try:
         poster, info = await asyncio.gather(
             asyncio.to_thread(get_poster, film_id),
